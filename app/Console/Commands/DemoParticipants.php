@@ -93,7 +93,8 @@ class DemoParticipants extends Command
 
     /** The students taking part, by the address the system will write to. */
     private const STUDENTS = [
-        'chrbaydal@my.cspc.edu.ph',
+        // chrbaydal@ is not here: the owner is the System Admin
+        // (SystemOwnerSeeder), and an administrator is never a demo account.
         'yncalibara@my.cspc.edu.ph',
         'jobalila@my.cspc.edu.ph',
         'japadayhag@my.cspc.edu.ph',

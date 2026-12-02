@@ -59,6 +59,10 @@ class DatabaseSeeder extends Seeder
             // nobody to point at.
             \Database\Seeders\Faculty\ProgrammeSectionSeeder::class,
             \Database\Seeders\Faculty\CcsSectionAdviserSeeder::class,
+
+            // The owner, as System Admin. Last, so nothing above can hand
+            // the address a different role afterwards.
+            SystemOwnerSeeder::class,
         ]);
     }
 }
