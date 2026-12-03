@@ -546,9 +546,36 @@ class AuthController extends Controller
         // Without prompt=select_account Google silently reuses the browser's
         // only signed-in session, so a student on a shared machine gets logged
         // in as whoever used it last with no chance to pick their CSPC address.
-        return Socialite::driver('google')
+        return self::google()
             ->with(['prompt' => 'select_account'])
             ->redirect();
+    }
+
+    /**
+     * Google, told to come back to the address this request arrived on.
+     *
+     * Not the one in GOOGLE_REDIRECT_URI. A server whose setting still named
+     * a domain it was never given (student-concern.cspc.edu.ph, on a site
+     * served at concern.cspc.edu.ph) sent every sign-in to Google with an
+     * address nobody had registered, and Google refused all of them with
+     * redirect_uri_mismatch before anybody could choose an account.
+     *
+     * The host and scheme are read from the request, through the trusted
+     * proxy headers, so this is right on localhost, on Laravel Cloud and on
+     * the college's own server without any of them setting it. Both legs
+     * use it: Google rejects the token exchange unless the callback names
+     * the same address the redirect did.
+     */
+    private static function google()
+    {
+        $google = Socialite::driver('google');
+
+        // redirectUrl() belongs to Socialite's OAuth driver, not to the
+        // Provider contract, so a stand-in that only implements the contract
+        // is passed through as it is.
+        return method_exists($google, 'redirectUrl')
+            ? $google->redirectUrl(route('auth.google.callback'))
+            : $google;
     }
 
     /**
@@ -563,7 +590,7 @@ class AuthController extends Controller
         // all surface here as exceptions -- turn them into a friendly retry
         // message instead of a 500 page.
         try {
-            $googleUser = Socialite::driver('google')->user();
+            $googleUser = self::google()->user();
         } catch (\Throwable $e) {
             // Log the real failure before showing the generic message --
             // otherwise problems like a missing CA bundle (cURL SSL failure
