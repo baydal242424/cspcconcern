@@ -53,6 +53,44 @@ fi
 if [ "${RUN_MIGRATIONS:-true}" = "true" ]; then
     echo "[boot] running migrations"
     php artisan migrate --force --no-interaction
+
+    # ------------------------------------------------------------ seed
+    # Migrations make the tables; the roles, the office desks and the
+    # owner's administrator account come from the seeders. Left as a
+    # manual step, a fresh server came up with no roles at all: every
+    # sign-in landed on "Your account has no role assigned", including
+    # the owner's.
+    #
+    # The full seed runs once per database, and a row in `settings`
+    # remembers that it has. Counting roles does not tell: several
+    # migrations insert roles of their own, so a database no seeder has
+    # ever touched already has some, and was taken for a seeded one.
+    #
+    # After that only the two that are safe to repeat run on every boot:
+    # the roles (firstOrCreate) and the owner as System Admin. The rest
+    # is not repeated, because an administrator may since have changed
+    # who holds which desk, and a restart must not undo that.
+    seeded=$(php artisan tinker --no-interaction --execute="echo \Illuminate\Support\Facades\DB::table('settings')->where('key', 'initial_seed_done')->exists() ? 'yes' : 'no';" 2>/dev/null | tail -n 1)
+
+    # A failed seed is reported and the boot carries on: a site that
+    # will not start at all helps nobody, and the roles and the owner are
+    # made again just below either way. The marker is written only when
+    # the full seed succeeded, so the next boot tries it again.
+    if [ "$seeded" != "yes" ]; then
+        echo "[boot] first boot on this database: running the full seed"
+        if php artisan db:seed --force --no-interaction; then
+            php artisan tinker --no-interaction --execute="\Illuminate\Support\Facades\DB::table('settings')->updateOrInsert(['key' => 'initial_seed_done'], ['value' => now()->toDateTimeString(), 'created_at' => now(), 'updated_at' => now()]);"
+            echo "[boot] full seed done"
+        else
+            echo "[boot] the full seed FAILED; it will be tried again on the next boot" >&2
+        fi
+    fi
+
+    echo "[boot] making sure of the roles and the owner's admin account"
+    php artisan db:seed --class=RoleSeeder --force --no-interaction \
+        || echo "[boot] RoleSeeder FAILED" >&2
+    php artisan db:seed --class=SystemOwnerSeeder --force --no-interaction \
+        || echo "[boot] SystemOwnerSeeder FAILED" >&2
 fi
 
 # -------------------------------------------------------- public files
